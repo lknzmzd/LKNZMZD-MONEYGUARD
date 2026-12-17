@@ -1,0 +1,8 @@
+*.csv
+*.ofx
+*.qif
+*.xlsx
+*.sqlite*
+.env*
+node_modules/
+private/
