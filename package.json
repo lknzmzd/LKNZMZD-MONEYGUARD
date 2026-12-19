@@ -1,0 +1,11 @@
+{
+  "name": "lknzmzd-moneyguard",
+  "version": "0.2.0",
+  "private": true,
+  "scripts": {
+    "test": "node tests/engine.test.mjs && node tests/importer.test.mjs && node tests/ui.test.mjs",
+    "test:browser": "node tests/browser.test.cjs",
+    "build": "node scripts/build.mjs"
+  },
+  "engines": {"node": ">=18"}
+}

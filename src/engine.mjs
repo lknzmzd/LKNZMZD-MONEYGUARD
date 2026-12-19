@@ -27,6 +27,23 @@ export function parseCSV(input) {
   });
 }
 
+// Calendar-based UTC estimate; preserve stable day-of-month and month-end patterns.
+export function estimateNextDay(days, cadence) {
+  const last = days.at(-1);
+  if (cadence === "Weekly") return last + 7;
+  const dates = days.map(d => new Date(d * 86400000));
+  const monthEnd = d => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth()+1, 0)).getUTCDate();
+  const endPattern = dates.every(d => d.getUTCDate() === monthEnd(d));
+  const latest = dates.at(-1);
+  const months = cadence === "Annual" ? 12 : 1;
+  const target = new Date(Date.UTC(latest.getUTCFullYear(), latest.getUTCMonth()+months, 1));
+  const limit = monthEnd(target);
+  const anchor = Math.max(...dates.map(d => d.getUTCDate()));
+  const stable = dates.every(d => d.getUTCDate() === Math.min(anchor, monthEnd(d)));
+  target.setUTCDate(endPattern ? limit : Math.min(stable ? anchor : latest.getUTCDate(), limit));
+  return target.getTime()/86400000;
+}
+
 export function analyze(transactions,asOf) {
   const median=a=>{const s=[...a].sort((a,b)=>a-b),n=s.length;return n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2;};
   const groups=new Map(), seen=new Set();let duplicates=0,expenses=0,income=0;
@@ -39,8 +56,9 @@ export function analyze(transactions,asOf) {
     ts.sort((a,b)=>a.day-b.day);const last=ts.at(-1), merchant=last.merchant;
     const days=[...new Set(ts.map(t=>t.day))], gaps=days.slice(1).map((d,i)=>d-days[i]);
     if(gaps.length>=2&&days.length===ts.length){
-      const cadence=[{name:"Weekly",days:7,tolerance:2,factor:52},{name:"Monthly",days:30,tolerance:4,factor:12},{name:"Annual",days:365,tolerance:10,factor:1}].find(c=>gaps.every(g=>Math.abs(g-c.days)<=c.tolerance));
-      if(cadence){const typical=Math.round(median(ts.map(t=>-t.cents))),next=last.day+cadence.days;
+      const monthIndexes=days.map(d=>{const dt=new Date(d*86400000);return dt.getUTCFullYear()*12+dt.getUTCMonth();});
+      const cadence=[{name:"Weekly",days:7,tolerance:2,factor:52},{name:"Monthly",days:30,tolerance:4,factor:12,months:1},{name:"Annual",days:365,tolerance:10,factor:1,months:12}].find(c=>gaps.every((g,i)=>Math.abs(g-c.days)<=c.tolerance&&(!c.months||monthIndexes[i+1]-monthIndexes[i]===c.months)));
+      if(cadence){const typical=Math.round(median(ts.map(t=>-t.cents))),next=estimateNextDay(days,cadence.name);
         recurring.push({merchant,cadence:cadence.name,typical,annual:typical*cadence.factor,count:ts.length,next:new Date(next*86400000).toISOString().slice(0,10),overdue:next<asOf});}
     }
     const prior=ts.slice(0,-1).filter(t=>t.day<last.day).map(t=>-t.cents);
@@ -49,3 +67,4 @@ export function analyze(transactions,asOf) {
   recurring.sort((a,b)=>b.annual-a.annual);unusual.sort((a,b)=>(b.latest-b.baseline)-(a.latest-a.baseline));
   return {expenses,income,duplicates,recurring,unusual};
 }
+

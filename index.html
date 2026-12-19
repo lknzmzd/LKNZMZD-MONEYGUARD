@@ -1,8 +1,44 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>MoneyGuard | Spending review</title><link rel="stylesheet" href="style.css"></head>
-<body><main><header><p class="brand">LKNZMZD / MONEYGUARD</p><h1>Find where your money goes.</h1><p>Review recurring charges and unusual bills. Your imported records stay in this page's memory.</p><span class="tag">LOCAL ANALYSIS · v0.1.0</span></header>
-<section class="panel"><h2>Transaction import</h2><p>CSV format: date,merchant,amount. ISO dates, decimal point, negative expenses and positive income. All rows must use the same currency. Maximum 2 MB / 10,000 records. Do not mix accounts with transfers or currencies.</p><div class="controls"><label>Currency <select id="currency"><option>EUR</option><option>USD</option><option>GBP</option><option>PLN</option><option>AZN</option></select></label><label>CSV file <input id="file" type="file" accept=".csv,text/csv"></label><button id="demo">Load synthetic demo</button><button id="clear">Clear data</button></div><p id="status" role="status" aria-live="polite">No data loaded.</p></section>
-<section class="metrics" aria-label="Summary"><article><p>Imported expenses</p><strong id="expenses">—</strong></article><article><p>Imported credits</p><strong id="income">—</strong></article><article><p>Recurring candidates</p><strong id="count">—</strong></article><article><p>Selected potential annual reduction</p><strong id="savings">—</strong></article></section>
-<section class="panel"><h2>Recurring payment candidates</h2><p>At least three regularly spaced debits from the same merchant. Dates and annualized amounts are estimates. Check a charge only if you intend to review stopping it; not all recurring charges are subscriptions.</p><div class="scroll"><table><thead><tr><th>Review</th><th>Merchant</th><th>Cadence</th><th>Typical amount</th><th>Next estimate</th><th>Annualized</th></tr></thead><tbody id="recurring"></tbody></table></div></section>
-<section class="panel"><h2>Unusually high charges</h2><p>Latest debit at least 25% and 1 currency unit above median of at least three earlier debits. Check context before treating a change as an error.</p><div class="scroll"><table><thead><tr><th>Merchant</th><th>Date</th><th>Earlier median</th><th>Latest</th></tr></thead><tbody id="unusual"></tbody></table></div></section>
-<footer>Not a bank service. No bank credentials, automated payments, cancellations or financial advice. Estimates omit fees and contract restrictions. Reload or clear to discard imported data.</footer></main><script type="module" src="src/app.mjs"></script></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="referrer" content="no-referrer"><title>MoneyGuard | Spending review</title><link rel="stylesheet" href="style.css"></head>
+<body><main>
+<header class="top"><div><p class="brand">LKNZMZD / MONEYGUARD</p><h1>Know where your money goes.</h1><p>Review recurring charges, catch unusual bills and understand your expenses.</p></div><div class="privacy"><span class="dot"></span> Local processing <span class="version">v0.2.0</span></div></header>
+<section class="panel" aria-labelledby="import-title">
+<div class="section-head"><div><h2 id="import-title">Import a bank statement</h2><p>Use a UTF-8 CSV or TSV with a header row. One account and currency only. Up to 2 MB / 10,000 rows.</p></div><div class="controls"><button id="demo">Try demo</button><button id="clear" class="secondary">Clear data</button></div></div>
+<div class="settings"><label>Statement file<input id="file" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values"></label><label>Delimiter<select id="delimiter"><option value="auto">Auto-detect</option><option value=",">Comma</option><option value=";">Semicolon</option><option value="tab">Tab</option></select></label></div>
+<p id="status" role="status" aria-live="polite">No data loaded.</p>
+<div id="mapping-panel" hidden>
+<h3>Confirm import format</h3><p>Column suggestions are guesses. Confirm the currency, date order and sign convention before reviewing the data.</p>
+<div class="settings">
+<label>Statement currency<select id="currency"><option value="">Select…</option><option>EUR</option><option>USD</option><option>GBP</option><option>PLN</option><option>AZN</option></select></label>
+<label>Date format<select id="dateFormat"><option value="">Select…</option><option value="ISO">YYYY-MM-DD</option><option value="DMY">DD.MM.YYYY / DD/MM/YYYY</option><option value="MDY">MM/DD/YYYY</option></select></label>
+<label>Decimal separator<select id="decimal"><option value="">Select…</option><option value=".">Period (12.50)</option><option value=",">Comma (12,50)</option></select></label>
+<label>Amount structure<select id="mode"><option value="signed">One signed amount</option><option value="split">Separate debit and credit</option></select></label>
+<label id="sign-label">Expense sign<select id="sign"><option value="">Select…</option><option value="negative">Negative expense</option><option value="positive">Positive expense</option></select></label>
+</div>
+<div class="settings" id="column-mapping">
+<label>Date column<select id="map-date"></select></label><label>Merchant / description<select id="map-merchant"></select></label>
+<label id="amount-label">Amount column<select id="map-amount"></select></label><label id="debit-label" hidden>Debit column<select id="map-debit"></select></label><label id="credit-label" hidden>Credit column<select id="map-credit"></select></label>
+<label>Currency column (optional)<select id="map-currency"></select></label>
+</div>
+<p class="hint">No thousands separators. If your export contains a currency column, map it to reject mixed currencies. Unmapped currency cannot be independently checked.</p>
+<button class="primary" id="preview">Validate &amp; preview</button>
+</div>
+</section>
+<section class="panel" id="review-panel" hidden>
+<div class="section-head"><div><h2>Review transactions</h2><p>Verify the signs, dates and suggested categories. Identical date, merchant and amount may still be legitimate separate purchases.</p></div><button class="primary" id="analyze">Analyze approved rows</button></div>
+<p id="quality" role="status" aria-live="polite"></p><ul id="errors" class="errors"></ul>
+<div class="controls"><label class="inline"><input id="duplicates-only" type="checkbox"> Duplicate candidates only</label><span id="review-count"></span></div>
+<div class="scroll"><table><thead><tr><th>Record</th><th>Date</th><th>Merchant</th><th>Signed amount</th><th>Suggested category</th><th>Duplicate review</th></tr></thead><tbody id="preview-rows"></tbody></table></div>
+<div class="pagination"><button id="prev" class="secondary">Previous</button><span id="page-info"></span><button id="next" class="secondary">Next</button></div>
+</section>
+<div id="results" hidden>
+<div class="section-head result-title"><h2>Spending review</h2><p id="period"></p></div>
+<section class="metrics" aria-label="Summary"><article><p>Imported expenses</p><strong id="expenses">—</strong></article><article><p>Imported credits</p><strong id="income">—</strong></article><article><p>Recurring candidates</p><strong id="count">—</strong></article><article><p>Selected potential annual reduction</p><strong class="accent" id="savings">—</strong></article></section>
+<div class="insights">
+<section class="panel"><h2>Expense categories</h2><p>Suggested by merchant keywords; verify against your statement.</p><div class="scroll"><table><thead><tr><th>Category</th><th>Expenses</th><th>Share</th></tr></thead><tbody id="categories"></tbody></table></div></section>
+<section class="panel"><h2>Unusually high charges</h2><p>Latest debit ≥25% and ≥1 currency unit above median of at least three earlier debits. Not evidence of fraud.</p><div class="scroll"><table><thead><tr><th>Merchant</th><th>Date</th><th>Earlier median</th><th>Latest</th></tr></thead><tbody id="unusual"></tbody></table></div></section>
+</div>
+<section class="panel"><h2>Recurring payment candidates</h2><p>At least three regularly spaced debits from one merchant. Calendar estimates are not confirmed renewal dates. Select charges you may review for cancellation; annual savings are hypothetical.</p><div class="scroll"><table><thead><tr><th>Review</th><th>Merchant</th><th>Cadence</th><th>Typical amount</th><th>Next estimate</th><th>Annualized</th></tr></thead><tbody id="recurring"></tbody></table></div></section>
+</div>
+<footer>Imported data remains in page memory; clear or reload to discard. No bank credentials, automated payments, cancellations or financial advice. Transfers and refunds are not reconciled.</footer>
+</main><script type="module" src="src/app.mjs"></script></body></html>

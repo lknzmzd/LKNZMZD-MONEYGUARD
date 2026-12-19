@@ -6,3 +6,9 @@
 .env*
 node_modules/
 private/
+
+
+dist/
+*.tsv
+*.xls
+*.pdf
